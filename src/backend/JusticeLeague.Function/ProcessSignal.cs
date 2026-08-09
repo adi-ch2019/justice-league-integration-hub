@@ -19,31 +19,33 @@ namespace JusticeLeague.Function
             log.LogInformation("🦸 Justice League: Signal received!");
 
             string requestBody = await new StreamReader(req.Body).ReadToEndAsync();
-            dynamic data = JsonSerializer.Deserialize<dynamic>(requestBody);
+            var data = JsonSerializer.Deserialize<SignalRequest>(requestBody);
 
-            string hero = data?.hero ?? "Unknown Hero";
-            string threat = data?.threat ?? "Unknown Threat";
-            string city = data?.city ?? "Unknown City";
-
-            // DC Comics Logic
-            string responseMessage = city.ToLower() switch
+            string responseMessage = data?.City?.ToLower() switch
             {
-                "gotham" => $"🦇 Batman is responding to {threat} in {city}!",
-                "metropolis" => $"🦸 Superman is responding to {threat} in {city}!",
-                "themyscira" => $"⚔️ Wonder Woman is responding to {threat} in {city}!",
-                "atlantis" => $"🌊 Aquaman is responding to {threat} in {city}!",
-                "central city" => $"⚡ The Flash is responding to {threat} in {city}!",
-                _ => $"🦸 Justice League is responding to {threat} in {city}!"
+                "gotham" => $"🦇 Batman is responding to {data?.Threat} in {data?.City}!",
+                "metropolis" => $"🦸 Superman is responding to {data?.Threat} in {data?.City}!",
+                "themyscira" => $"⚔️ Wonder Woman is responding to {data?.Threat} in {data?.City}!",
+                "atlantis" => $"🌊 Aquaman is responding to {data?.Threat} in {data?.City}!",
+                "central city" => $"⚡ The Flash is responding to {data?.Threat} in {data?.City}!",
+                _ => $"🦸 Justice League is responding to {data?.Threat} in {data?.City}!"
             };
 
             return new OkObjectResult(new
             {
                 message = responseMessage,
                 timestamp = System.DateTime.UtcNow,
-                hero = hero,
-                threat = threat,
-                city = city
+                hero = data?.Hero,
+                threat = data?.Threat,
+                city = data?.City
             });
+        }
+
+        private class SignalRequest
+        {
+            public string? City { get; set; }
+            public string? Threat { get; set; }
+            public string? Hero { get; set; }
         }
     }
 }

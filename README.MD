@@ -6,4 +6,4 @@
 
 A complete Azure cloud-native portfolio project demonstrating enterprise integration patterns, serverless architecture, and modern DevOps practices - all themed around the Justice League!
 
-## 🏗️ Architecture
+
