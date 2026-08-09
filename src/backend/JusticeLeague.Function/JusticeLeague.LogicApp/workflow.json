@@ -1,0 +1,106 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "functionUrl": {
+      "type": "string",
+      "defaultValue": "https://justiceleague-func.azurewebsites.net/api/ProcessSignal"
+    }
+  },
+  "triggers": {
+    "manual": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "city": { "type": "string" },
+            "threat": { "type": "string" },
+            "hero": { "type": "string" }
+          }
+        }
+      }
+    }
+  },
+  "actions": {
+    "Parse_Request": {
+      "type": "ParseJson",
+      "inputs": {
+        "content": "@triggerBody()",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "city": { "type": "string" },
+            "threat": { "type": "string" },
+            "hero": { "type": "string" }
+          }
+        }
+      }
+    },
+    "Choose_Hero": {
+      "type": "Switch",
+      "expression": "@toLower(body('Parse_Request')?['city'])",
+      "cases": {
+        "Gotham": {
+          "actions": {
+            "Call_Batman": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@parameters('functionUrl')",
+                "body": {
+                  "hero": "Batman",
+                  "city": "@body('Parse_Request')?['city']",
+                  "threat": "@body('Parse_Request')?['threat']"
+                }
+              }
+            }
+          }
+        },
+        "Metropolis": {
+          "actions": {
+            "Call_Superman": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@parameters('functionUrl')",
+                "body": {
+                  "hero": "Superman",
+                  "city": "@body('Parse_Request')?['city']",
+                  "threat": "@body('Parse_Request')?['threat']"
+                }
+              }
+            }
+          }
+        }
+      },
+      "default": {
+        "actions": {
+          "Call_General": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@parameters('functionUrl')",
+              "body": {
+                "hero": "Justice League",
+                "city": "@body('Parse_Request')?['city']",
+                "threat": "@body('Parse_Request')?['threat']"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Response": {
+      "type": "Response",
+      "inputs": {
+        "statusCode": 200,
+        "body": {
+          "message": "@{if(equals(action('Choose_Hero')?['status'], 'Succeeded'), action('Choose_Hero')?['outputs']['body']['message'], 'Justice League is assembling!')}",
+          "timestamp": "@utcNow()"
+        }
+      }
+    }
+  }
+}

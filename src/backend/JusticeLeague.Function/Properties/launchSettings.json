@@ -1,8 +1,8 @@
 {
   "profiles": {
-    "HeroManager": {
+    "JusticeLeague_Function": {
       "commandName": "Project",
-      "commandLineArgs": "--port 7225",
+      "commandLineArgs": "--port 7281",
       "launchBrowser": false
     }
   }
