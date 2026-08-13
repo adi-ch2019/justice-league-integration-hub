@@ -1,44 +1,60 @@
 param environment string = 'dev'
 param resourcePrefix string = 'jl'
 
-// Updated locations based on availability
-var apiRegion = 'southindia'  // APIM, Logic Apps, Functions
-var staticWebRegion = 'centralus'  // Static Web Apps only here
-var storageRegion = 'southindia'
+// Available regions for Static Web Apps
+var staticWebAppLocation = 'eastasia'  // Closest to South India
+var functionLocation = 'southindia'    // OK for Functions
+var centralLocation = 'centralindia'   // OK for APIM + Logic Apps
 
 // Resource Groups
-var centralRG = 'rg-${resourcePrefix}-${environment}-api'
-var southRG = 'rg-${resourcePrefix}-${environment}-static'
+var centralRG = 'rg-${resourcePrefix}-${environment}-central'
+var southRG = 'rg-${resourcePrefix}-${environment}-south'
+var eastRG = 'rg-${resourcePrefix}-${environment}-east'
 
-// ===== RESOURCE GROUPS =====
-resource apiResourceGroup 'Microsoft.Resources/resourceGroups@2022-09-01' = {
-  name: centralRG
-  location: apiRegion
+// ===== EAST ASIA (Static Web Apps) =====
+resource eastResourceGroup 'Microsoft.Resources/resourceGroups@2022-09-01' = {
+  name: eastRG
+  location: staticWebAppLocation
 }
 
-resource staticResourceGroup 'Microsoft.Resources/resourceGroups@2022-09-01' = {
-  name: southRG
-  location: staticWebRegion
-}
-
-// ===== 1. STORAGE ACCOUNT (South India) =====
-resource storageAccount 'Microsoft.Storage/storageAccounts@2022-09-01' = {
-  name: 'st${resourcePrefix}${environment}${uniqueString(resourceGroup().id)}'
-  location: apiRegion
-  resourceGroup: apiResourceGroup.name
-  sku: { name: 'Standard_LRS' }
-  kind: 'StorageV2'
+// ===== Static Web App (East Asia) =====
+resource staticWebApp 'Microsoft.Web/staticSites@2022-09-01' = {
+  parent: eastResourceGroup
+  name: 'swa-${resourcePrefix}-${environment}-${uniqueString(resourceGroup().id)}'
+  location: staticWebAppLocation
+  sku: {
+    name: 'Free'
+  }
   properties: {
-    supportsHttpsTrafficOnly: true
-    minimumTlsVersion: 'TLS1_2'
+    allowConfigFileUpdates: true
   }
 }
 
-// ===== 2. FUNCTION APP (South India - Consumption Plan) =====
+// ===== CENTRAL INDIA (APIM + Logic Apps) =====
+resource centralResourceGroup 'Microsoft.Resources/resourceGroups@2022-09-01' = {
+  name: centralRG
+  location: centralLocation
+}
+
+// ===== SOUTH INDIA (Function App) =====
+resource southResourceGroup 'Microsoft.Resources/resourceGroups@2022-09-01' = {
+  name: southRG
+  location: functionLocation
+}
+
+// ===== Function App (South India) =====
+resource storageAccount 'Microsoft.Storage/storageAccounts@2022-09-01' = {
+  parent: southResourceGroup
+  name: 'st${resourcePrefix}${environment}${uniqueString(resourceGroup().id)}'
+  location: functionLocation
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+}
+
 resource functionPlan 'Microsoft.Web/serverfarms@2022-09-01' = {
-  name: 'plan-${resourcePrefix}-${environment}'
-  location: apiRegion
-  resourceGroup: apiResourceGroup.name
+  parent: southResourceGroup
+  name: 'plan-${resourcePrefix}-${environment}-${uniqueString(resourceGroup().id)}'
+  location: functionLocation
   sku: {
     name: 'Y1'
     tier: 'Dynamic'
@@ -50,27 +66,20 @@ resource functionPlan 'Microsoft.Web/serverfarms@2022-09-01' = {
 }
 
 resource functionApp 'Microsoft.Web/sites@2022-09-01' = {
-  name: 'func-${resourcePrefix}-${environment}'
-  location: apiRegion
-  resourceGroup: apiResourceGroup.name
+  parent: southResourceGroup
+  name: 'func-${resourcePrefix}-${environment}-${uniqueString(resourceGroup().id)}'
+  location: functionLocation
   kind: 'functionapp'
   properties: {
     serverFarmId: functionPlan.id
-    siteConfig: {
-      appSettings: [
-        { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'dotnet' }
-        { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
-        { name: 'AzureWebJobsStorage', value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};AccountKey=${storageAccount.listKeys().keys[0].value};EndpointSuffix=core.windows.net' }
-      ]
-    }
   }
 }
 
-// ===== 3. API MANAGEMENT (South India - Consumption) =====
+// ===== API Management (Central India) =====
 resource apiManagement 'Microsoft.ApiManagement/service@2022-08-01' = {
-  name: 'apim-${resourcePrefix}-${environment}'
-  location: apiRegion
-  resourceGroup: apiResourceGroup.name
+  parent: centralResourceGroup
+  name: 'apim-${resourcePrefix}-${environment}-${uniqueString(resourceGroup().id)}'
+  location: centralLocation
   sku: {
     name: 'Consumption'
   }
@@ -80,20 +89,19 @@ resource apiManagement 'Microsoft.ApiManagement/service@2022-08-01' = {
   }
 }
 
-// ===== 4. LOGIC APP (South India - Consumption) =====
+// ===== Logic Apps (Central India) =====
 resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
-  name: 'la-${resourcePrefix}-${environment}'
-  location: apiRegion
-  resourceGroup: apiResourceGroup.name
+  parent: centralResourceGroup
+  name: 'la-${resourcePrefix}-${environment}-${uniqueString(resourceGroup().id)}'
+  location: centralLocation
   properties: {
-    state: 'Enabled'
     definition: {
       '$schema': 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#'
       contentVersion: '1.0.0.0'
       parameters: {
         functionUrl: {
           type: 'string'
-          defaultValue: 'https://${functionApp.properties.defaultHostName}/api/ProcessSignal'
+          defaultValue: 'https://${functionApp.name}.azurewebsites.net/api/ProcessSignal'
         }
       }
       triggers: {
@@ -133,9 +141,9 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
             method: 'POST'
             uri: "@parameters('functionUrl')"
             body: {
-              city: '@body(''Parse_Request'')?[''city'']'
-              threat: '@body(''Parse_Request'')?[''threat'']'
-              hero: '@body(''Parse_Request'')?[''hero'']'
+              city: "@body('Parse_Request')?['city']"
+              threat: "@body('Parse_Request')?['threat']"
+              hero: "@body('Parse_Request')?['hero']"
             }
           }
         }
@@ -143,34 +151,10 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
           type: 'Response'
           inputs: {
             statusCode: 200
-            body: {
-              message: '@{action(''Call_Function'')?[''body'']?[''message'']}'
-              timestamp: '@utcNow()'
-            }
+            body: "@body('Call_Function')"
           }
         }
       }
     }
   }
 }
-
-// ===== 5. STATIC WEB APP (Central US - Free) =====
-resource staticWebApp 'Microsoft.Web/staticSites@2022-09-01' = {
-  name: 'swa-${resourcePrefix}-${environment}'
-  location: staticWebRegion
-  resourceGroup: staticResourceGroup.name
-  sku: {
-    name: 'Free'
-  }
-  properties: {
-    allowConfigFileUpdates: true
-    repositoryUrl: 'https://github.com/yourusername/justice-league-integration-hub'
-    repositoryBranch: 'main'
-  }
-}
-
-// ===== OUTPUTS =====
-output functionAppUrl string = 'https://${functionApp.properties.defaultHostName}'
-output apiManagementUrl string = 'https://${apiManagement.properties.gatewayUrl}'
-output staticWebAppUrl string = 'https://${staticWebApp.properties.defaultHostname}'
-output logicAppUrl string = '${logicApp.properties.definition.triggers.manual.inputs.uri}'
