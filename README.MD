@@ -1,6 +1,6 @@
 # 🦸 Justice League Integration Hub
 
-[![Justice League CI/CD Pipeline](https://github.com/yourusername/justice-league-integration-hub/actions/workflows/cicd-pipeline.yml/badge.svg)](https://github.com/yourusername/justice-league-integration-hub/actions/workflows/cicd-pipeline.yml)
+[![Justice League CI/CD Pipeline](https://github.com/adi-ch2019/justice-league-integration-hub/actions/workflows/cicd-pipeline.yml/badge.svg)](https://github.com/adi-ch2019/justice-league-integration-hub/actions/workflows/cicd-pipeline.yml)
 
 ## 🎯 Enterprise Integration for DC Universe
 
